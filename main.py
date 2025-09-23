@@ -1,175 +1,153 @@
-
 import pandas as pd
-from sqlalchemy import create_engine
 from openpyxl import load_workbook
 from openpyxl.utils import column_index_from_string
-from openpyxl.styles import Font, Border, Side
+from openpyxl.styles import Font, Border, Side, Alignment
 import os
-from openpyxl.utils import get_column_letter
-from dotenv import load_dotenv
-import os
+import pymysql
+import zipfile
+import xml.etree.ElementTree as ET
+import re
 
-load_dotenv()
-
-# Access variables
-user = os.getenv("USER")
-password = os.getenv("PASSWORD")
-host = os.getenv("HOST")
-port = os.getenv("PORT")
-dbname = os.getenv("DBNAME")
-
-def export_postgres_query_to_template():
-
-    engine = create_engine(f"postgresql+psycopg2://{user}:{password}@{host}:{port}/{dbname}")
-
-    query = """
-    select ORG_NUM, CHANNEL, DIVISION, 
-    DLY_TY_NET_SLS_AMT, DLY_LY_NET_SLS_AMT, DLY_NET_SLS_VAR,
-    DLY_TY_CHANNEL_NET_SLS, DLY_LY_CHANNEL_NET_SLS, DLY_CHANNEL_NET_SLS_VAR,
-    DLY_TY_NET_PROFIT_AMT, DLY_LY_NET_PROFIT_AMT, DLY_NET_PROFIT_VAR,
-    DLY_TY_CHANNEL_NET_PROFIT, DLY_LY_CHANNEL_NET_PROFIT, DLY_CHANNEL_PROFIT_VAR,
-    DLY_TY_CHANNEL_BUYING, DLY_LY_CHANNEL_BUYING, DLY_CHANNEL_BUYING_VAR,
-    DLY_TY_DIV_CHAN_BUYING, DLY_LY_DIV_CHAN_BUYING, DLY_DIV_CHAN_BUYING_VAR,
-    DLY_TY_CHANNEL_INVOICE, DLY_LY_CHANNEL_INVOICE, DLY_CHANNEL_INVOICE_VAR,
-    DLY_TY_DIV_CHAN_INVOICE, DLY_LY_DIV_CHAN_INVOICE, DLY_DIV_CHAN_INVOICE_VAR,
-    DLY_LY_DIV_AVG_INVOICE, DLY_TY_DIV_AVG_INVOICE, DLY_DIV_AVG_INVOICE_VAR FROM sales_data;
+def get_mapping(xlsx_path):
     """
+    Extracts BI Publisher defined-name mappings from the Excel template.
+    Returns a dict: {tag_name_upper: cell_reference}
+    """
+    xdo_to_tag_map = {}
+    tag_to_cell_map = {}
 
-    template_path = "./new_xlsx_template.xlsx"
-    output_path = "./src/public/query_result_filled.xlsx"
+    try:
+        # Load workbook
+        workbook = load_workbook(xlsx_path, data_only=True)
+        
+        # Step 1: Get mapping from XDO_METADATA sheet
+        if "XDO_METADATA" in workbook.sheetnames:
+            sheet = workbook["XDO_METADATA"]
+            for row in sheet.iter_rows(min_row=1, values_only=True):
+                if row and row[0] and row[1]:
+                    xdo_field = str(row[0]).strip()
+                    mapping_tag = str(row[1]).strip()
+                    if xdo_field.startswith("XDO_"):
+                        cleaned_tag = re.sub(r"[<>\?]", "", mapping_tag)
+                        xdo_to_tag_map[xdo_field] = cleaned_tag
+        else:
+            print("⚠ Warning: 'XDO_METADATA' sheet not found.")
+        
+        # Step 2: Get mapping from workbook.xml (defined names)
+        with zipfile.ZipFile(xlsx_path, 'r') as zip_ref:
+            xml_path = 'xl/workbook.xml'
+            if xml_path in zip_ref.namelist():
+                content = zip_ref.read(xml_path).decode('utf-8')
+                root = ET.fromstring(content)
+                ns = {'main': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+                defined_names_root = root.find('.//main:definedNames', ns)
+                
+                if defined_names_root:
+                    for name_elem in defined_names_root.findall('main:definedName', ns):
+                        defined_name = name_elem.get('name')
+                        defined_value = name_elem.text
+                        if defined_name and defined_value:
+                            match = re.search(r"\$([A-Z]+\$[0-9]+)", defined_value)
+                            if match:
+                                cell_ref = match.group(1).replace("$", "")
+                                final_tag = xdo_to_tag_map.get(defined_name, None)
+                                if final_tag:
+                                    tag_to_cell_map[final_tag.upper()] = cell_ref
 
-    # cell_map = {
-    #     'money': {
-    #         'start_cell': 'C10',
-    #         'font_size': 12,
-    #         'row_height': 20,
-    #         'border': True
-    #     },
-    #     'age_no': {
-    #         # 'start_cell': 'D10',
-    #         # 'font_size': 11,
-    #         # 'row_height': 18,
-    #         # 'border': False
-    #         'start_cell': 'D10',
-    #         'font_size': 12,
-    #         'row_height': 20,
-    #         'border': True
-    #     }
-    # }
+    except FileNotFoundError:
+        print(f"❌ Error: The file '{xlsx_path}' was not found.")
+        return None
+    except Exception as e:
+        print(f"❌ Error while extracting mapping: {e}")
+        return None
 
+    return tag_to_cell_map
 
-    # List of columns from your SELECT query
-    columns = [
+def export_mysql_query_to_template():
+    """
+    Fetches data from MySQL and writes it into the Excel template based on dynamic mapping.
+    """
+    config = {
+        'user': 'root',
+        'password': '',
+        'host': '127.0.0.1',
+        'database': 'xmldatabase'
+    }
 
-        'DLY_TY_NET_SLS_AMT', 'DLY_LY_NET_SLS_AMT', 'DLY_NET_SLS_VAR',
-        'DLY_TY_CHANNEL_NET_SLS', 'DLY_LY_CHANNEL_NET_SLS', 'DLY_CHANNEL_NET_SLS_VAR',
-        'DLY_TY_NET_PROFIT_AMT', 'DLY_LY_NET_PROFIT_AMT', 'DLY_NET_PROFIT_VAR',
-        'DLY_TY_CHANNEL_NET_PROFIT', 'DLY_LY_CHANNEL_NET_PROFIT', 'DLY_CHANNEL_PROFIT_VAR',
-        'DLY_TY_CHANNEL_BUYING', 'DLY_LY_CHANNEL_BUYING', 'DLY_CHANNEL_BUYING_VAR',
-        'DLY_TY_DIV_CHAN_BUYING', 'DLY_LY_DIV_CHAN_BUYING', 'DLY_DIV_CHAN_BUYING_VAR',
-        'DLY_TY_CHANNEL_INVOICE', 'DLY_LY_CHANNEL_INVOICE', 'DLY_CHANNEL_INVOICE_VAR',
-    'DLY_TY_DIV_CHAN_INVOICE', 'DLY_LY_DIV_CHAN_INVOICE', 'DLY_DIV_CHAN_INVOICE_VAR'
-    ]
+    query = "SELECT * FROM daily_channel_metrics LIMIT 30;"  # Fetch first 30 rows for demo
 
-    # Starting row
-    start_row = 10
+    template_path = "./readThisXLSX.xlsx"
+    output_path = "./src/output/query_result_filled.xlsx"
 
-    # Start from column C (3rd column in Excel)
-    start_col_index = 3
-
-    cell_map = {}
-
-    for i, col_name in enumerate(columns):
-        col_letter = get_column_letter(start_col_index + i)
-        cell_map[col_name] = {
-            'start_cell': f"{col_letter}{start_row}",
-            'font_size': 12,
-            'row_height': 20,
-            'border': True
-        }
-
-    # # Optional: print to verify
-    # for k, v in cell_map.items():
-    #     print(k, v)
-    print(cell_map)
-
-
+    # Standard cell style
+    thin_border = Border(
+        left=Side(style='thin'),
+        right=Side(style='thin'),
+        top=Side(style='thin'),
+        bottom=Side(style='thin')
+    )
 
     conn = None
     try:
-        print(" Connecting to PostGreSQL...")
-        df = pd.read_sql(query, engine)
-        df.columns = [c.upper() for c in df.columns]
+        print("🔹 Connecting to MySQL...")
+        conn = pymysql.connect(**config)
+        print("✅ Connected to MySQL")
 
-        # print(df.head())
-
-        print("⏳⏳ Executing query...")
-        print("✅✅ Query executed successfully")
-        print(f"📥📥 Number of rows fetched: {len(df)}")
-        print("⤵️⤵️ Columns fetched:", df.columns.tolist())
+        print("🔹 Executing query...")
+        df = pd.read_sql(query, conn)
+        print(f"✅ Query executed. {len(df)} rows fetched.")
 
         if not os.path.exists(template_path):
-            print(f"❌❌ Template file '{template_path}' not found.")
+            print(f"❌ Error: Template file '{template_path}' not found.")
             return
 
-        print(f"⏳⏳ Loading Excel template: {template_path}")
+        print("🔹 Extracting dynamic mappings from template...")
+        column_mapping = get_mapping(template_path)
+        if not column_mapping:
+            print("❌ Error: No valid mapping found.")
+            return
+
+        print("🔹 Mappings found:", list(column_mapping.keys()))
+
+        print(f"🔹 Loading Excel template: {template_path}")
         wb = load_workbook(template_path)
         ws = wb.active
         print(f"✅ Template loaded, active sheet: {ws.title}")
 
-        thin_border = Border(
-            left=Side(style='thin'),
-            right=Side(style='thin'),
-            top=Side(style='thin'),
-            bottom=Side(style='thin')
-        )
+        # Iterate over each column from the query
+        for col_name in df.columns:
+            mapped_col_name = col_name.upper()
+            start_cell = column_mapping.get(mapped_col_name)
 
-        for col_name, options in cell_map.items():
-            start_cell = options.get('start_cell', 'A1')
-            font_size = options.get('font_size', 11)
-            row_height = options.get('row_height', 15)
-            apply_border = options.get('border', False)
-
-            print(f" Processing column '{col_name}' into cell '{start_cell}'")
-
-            if col_name not in df.columns:
-                print(f"⚠️ Column '{col_name}' not found in query results, skipping.")
+            if not start_cell:
+                print(f"⚠ Column '{col_name}' has no mapping. Skipping.")
                 continue
 
             start_col = column_index_from_string(''.join(filter(str.isalpha, start_cell)))
             start_row = int(''.join(filter(str.isdigit, start_cell)))
-            print(f" Starting at row {start_row}, column {start_col}")
+            print(f"🔹 Writing column '{col_name}' starting at {start_cell} (row {start_row}, col {start_col})")
 
+            # Fill values row by row
             for i, value in enumerate(df[col_name], start=start_row):
                 cell = ws.cell(row=i, column=start_col, value=value)
+                cell.font = Font(size=11)
+                cell.border = thin_border
+                cell.alignment = Alignment(horizontal='center', vertical='center')
+                ws.row_dimensions[i].height = 18
 
-                # Apply font size
-                cell.font = Font(size=font_size)
-
-                # Apply border if enabled
-                if apply_border:
-                    cell.border = thin_border
-
-                # Apply row height
-                ws.row_dimensions[i].height = row_height
-
-                if i < start_row + 5:
-                    print(f"  - Writing row {i}, col {start_col}: {value}")
-
-        print(f" Saving filled template to: {output_path}")
+        # Save the output file
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
         wb.save(output_path)
-        print(f" Data written to template and saved as '{output_path}'")
+        print(f"✅ Data written and saved to '{output_path}'")
 
-
+    except pymysql.MySQLError as err:
+        print(f"❌ MySQL error: {err}")
     except Exception as e:
-        print(f"!! Unexpected error! !: {e}")
-
+        print(f"❌ Unexpected error: {e}")
     finally:
         if conn:
             conn.close()
-            print(" MySQL connection closed")
-
+            print("🔹 MySQL connection closed")
 
 if __name__ == "__main__":
-    export_postgres_query_to_template()
+    export_mysql_query_to_template()
