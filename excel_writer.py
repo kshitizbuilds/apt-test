@@ -68,7 +68,7 @@ def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map,
 
                 target_cell.value = re.sub(r'(\$?[A-Z]+)(\$?\d+)', replacer, updated_formula, flags=re.IGNORECASE)
             else:
-                # Write values
+              
                 if is_percent_column.get(col_name, False):
                     try:
                         target_cell.value = float(str(value).strip().rstrip('%')) / 100
