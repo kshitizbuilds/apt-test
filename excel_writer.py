@@ -13,14 +13,13 @@ thin_border = Border(
 
 def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map, bip_to_cell_map):
     wb = load_workbook(template_path, data_only=False)
-    ws = wb.active
 
-    # Store formulas
-    cell_formulas = {
-        xdo_field: ws[cell_ref].value
-        for xdo_field, cell_ref in bip_to_cell_map.items()
-        if ws[cell_ref].data_type == 'f'
-    }
+    # Store formulas per sheet + cell
+    cell_formulas = {}
+    for xdo_field, (sheet_name, cell_ref) in bip_to_cell_map.items():
+        ws = wb[sheet_name]
+        if ws[cell_ref].data_type == 'f':
+            cell_formulas[xdo_field] = ws[cell_ref].value
 
     is_percent_column = {}
     for col_name in df.columns:
@@ -31,8 +30,18 @@ def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map,
 
         start_col = column_index_from_string(''.join(filter(str.isalpha, start_cell_ref)))
         start_row = int(''.join(filter(str.isdigit, start_cell_ref)))
-        start_cell = ws[start_cell_ref]
+        # Determine sheet for this column
+        # Find first bip_tag that matches this column's mapping
+        sheet_name = None
+        for bip_tag, (bip_sheet, bip_cell) in bip_to_cell_map.items():
+            if bip_cell == start_cell_ref:
+                sheet_name = bip_sheet
+                break
+        if sheet_name is None:
+            sheet_name = wb.active.title  # fallback
 
+        ws = wb[sheet_name]
+        start_cell = ws[start_cell_ref]
         is_percent_column[col_name] = '%' in start_cell.number_format
 
         for i, value in enumerate(df[col_name], start=0):
@@ -41,11 +50,11 @@ def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map,
 
             # Handle formulas
             original_formula = cell_formulas.get(
-                next((k for k, v in bip_to_cell_map.items() if v == start_cell_ref), None)
+                next((k for k, v in bip_to_cell_map.items() if v[1] == start_cell_ref), None)
             )
             if original_formula:
                 updated_formula = original_formula
-                for bip_tag, cell_ref in bip_to_cell_map.items():
+                for bip_tag, (bip_sheet, cell_ref) in bip_to_cell_map.items():
                     cleaned_bip_tag = re.sub(r"[?@]", "", bip_tag)
                     updated_formula = updated_formula.replace(bip_tag, cell_ref).replace(cleaned_bip_tag, cell_ref)
 
