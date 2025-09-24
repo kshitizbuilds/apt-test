@@ -7,6 +7,8 @@ import pymysql
 import zipfile
 import xml.etree.ElementTree as ET
 import re
+from dotenv import load_dotenv
+load_dotenv()
 
 def get_mapping(xlsx_path):
 
@@ -66,10 +68,10 @@ def get_mapping(xlsx_path):
 def export_mysql_query_to_template():
     
     config = {
-        'user': 'root',
-        'password': '',
-        'host': '127.0.0.1',
-        'database': 'xmldatabase'
+    'user': os.getenv("USER"),
+    'password': os.getenv("PASSWORD"),
+    'host': os.getenv("HOST"),
+    'database': os.getenv("DBNAME")
     }
 
     query = "SELECT * FROM daily_channel_metrics LIMIT 30;"
