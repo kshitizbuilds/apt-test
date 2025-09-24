@@ -1,5 +1,6 @@
 import os
 from dotenv import load_dotenv
+from datetime import datetime
 
 load_dotenv()
 
@@ -10,5 +11,8 @@ DB_CONFIG = {
     "database": os.getenv("DBNAME")
 }
 
-TEMPLATE_PATH = "./own-formula-test-template.xlsx"
-OUTPUT_PATH = "./src/output/v2formulacopiedresult.xlsx"
+TEMPLATE_PATH = "./v2.xlsx"
+
+# Create unique output filename with timestamp
+timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")  # e.g., 20250924_162530
+OUTPUT_PATH = f"./src/output/template_{timestamp}.xlsx"
