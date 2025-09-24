@@ -9,19 +9,16 @@ import xml.etree.ElementTree as ET
 import re
 
 def get_mapping(xlsx_path):
-    """
-    Extracts BI Publisher defined-name mappings from the Excel template.
-    Returns a dict: {tag_name_upper: cell_reference}
-    """
+
     xdo_to_tag_map = {}
     tag_to_cell_map = {}
     bip_to_cell_map = {} 
 
     try:
-        # Load workbook with data_only=False to preserve formulas
+     
         workbook = load_workbook(xlsx_path, data_only=False)
         
-        # Step 1: Get mapping from XDO_METADATA sheet
+        # Step 1: Get mapping from XDO_METADATA sheet (1st level mapping extraction example: XDO_?XDO_FIELD4? -> C10 from excel file itself)
         if "XDO_METADATA" in workbook.sheetnames:
             sheet = workbook["XDO_METADATA"]
             for row in sheet.iter_rows(min_row=1, values_only=True):
@@ -34,7 +31,7 @@ def get_mapping(xlsx_path):
         else:
             print("⚠ Warning: 'XDO_METADATA' sheet not found.")
         
-        # Step 2: Get mapping from workbook.xml (defined names)
+        # Step 2: Get mapping from workbook.xml (defined names) Example: XDO_?XDO_FIELD4? -> DLY_RTL_VAR (second level mapping extraction)
         with zipfile.ZipFile(xlsx_path, 'r') as zip_ref:
             xml_path = 'xl/workbook.xml'
             if xml_path in zip_ref.namelist():
@@ -180,9 +177,9 @@ def export_mysql_query_to_template():
                         target_cell.value = final_formula
                         # print(f"Applying formula to cell {target_cell.coordinate}: {final_formula}")
                     else:
-                        # No formula, just write the data value
+                        # if No formula is foundd, just write the data value
                         if is_percent_column.get(col_name, False):
-                            # Convert to a number so Excel can apply the percentage format
+                            # Converrt to a number so Excel can apply the percentage format
                             try:
                                 target_cell.value = float(str(value).strip().rstrip('%')) / 100
                                 target_cell.number_format = '0.00%'
@@ -192,7 +189,7 @@ def export_mysql_query_to_template():
                             target_cell.value = value
                 else:
                     if is_percent_column.get(col_name, False):
-                        # Convert to a number so Excel can apply the percentage format
+                        # Converting to a number so Excel can apply the percentage format
                         try:
                             target_cell.value = float(str(value).strip().rstrip('%')) / 100
                             target_cell.number_format = '0.00%'
@@ -201,13 +198,13 @@ def export_mysql_query_to_template():
                     else:
                         target_cell.value = value
                 
-                # Apply styles
+                # Apply styles for those cells  like all cells
                 target_cell.font = Font(size=11)
                 target_cell.border = thin_border
                 target_cell.alignment = Alignment(horizontal='center', vertical='center')
                 ws.row_dimensions[target_row].height = 18
 
-        # Save the output file
+        # Save the output file in configured path
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
         wb.save(output_path)
         print("---")

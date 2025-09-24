@@ -9,19 +9,16 @@ import xml.etree.ElementTree as ET
 import re
 
 def get_mapping(xlsx_path):
-    """
-    Extracts BI Publisher defined-name mappings from the Excel template.
-    Returns a dict: {tag_name_upper: cell_reference}
-    """
+   
     xdo_to_tag_map = {}
     tag_to_cell_map = {}
-    bip_to_cell_map = {} # New dictionary to map XDO field names to cell references
+    bip_to_cell_map = {}
 
     try:
-        # Load workbook with data_only=False to preserve formulas
+   
         workbook = load_workbook(xlsx_path, data_only=False)
         
-        # Step 1: Get mapping from XDO_METADATA sheet
+     
         if "XDO_METADATA" in workbook.sheetnames:
             sheet = workbook["XDO_METADATA"]
             for row in sheet.iter_rows(min_row=1, values_only=True):
@@ -34,7 +31,7 @@ def get_mapping(xlsx_path):
         else:
             print("⚠ Warning: 'XDO_METADATA' sheet not found.")
         
-        # Step 2: Get mapping from workbook.xml (defined names)
+     
         with zipfile.ZipFile(xlsx_path, 'r') as zip_ref:
             xml_path = 'xl/workbook.xml'
             if xml_path in zip_ref.namelist():
@@ -54,7 +51,7 @@ def get_mapping(xlsx_path):
                                 final_tag = xdo_to_tag_map.get(defined_name, None)
                                 if final_tag:
                                     tag_to_cell_map[final_tag.upper()] = cell_ref
-                                # Also map the XDO field name to the cell reference
+                              
                                 bip_to_cell_map[defined_name] = cell_ref
 
     except FileNotFoundError:
@@ -110,20 +107,20 @@ def export_mysql_query_to_template():
         print("🔹 Mappings found:", list(tag_to_cell_map.keys()))
 
         print(f"🔹 Loading Excel template: {template_path}")
-        # Load workbook without data_only=True to read formulas
+    
         wb = load_workbook(template_path, data_only=False)
         ws = wb.active
         print(f"✅ Template loaded, active sheet: {ws.title}")
 
-        # Get initial formulas with their raw XDO tags
+      
         cell_formulas = {}
         for xdo_field, cell_ref in bip_to_cell_map.items():
             start_cell = ws[cell_ref]
-            # Check if the start cell contains a formula
+          
             if start_cell.value and start_cell.data_type == 'f':
                 cell_formulas[xdo_field] = start_cell.value
         
-        # Iterate over each column from the query
+      
         for col_name in df.columns:
             mapped_col_name = col_name.upper()
             start_cell_ref = tag_to_cell_map.get(mapped_col_name)
@@ -140,27 +137,26 @@ def export_mysql_query_to_template():
                 target_row = start_row + i
                 target_cell = ws.cell(row=target_row, column=start_col)
                 
-                # Check for a formula and copy it to subsequent rows,
-                # adjusting for relative references.
+              
                 if mapped_col_name in tag_to_cell_map and bip_to_cell_map:
                     original_formula = cell_formulas.get(
                         next((k for k, v in bip_to_cell_map.items() if v == start_cell_ref), None)
                     )
 
                     if original_formula:
-                        # Replace all BI Publisher tags with their cell references
+                      
                         updated_formula = original_formula
                         for bip_tag, cell_ref in bip_to_cell_map.items():
-                            # Remove the '?' and '@' characters from the tag for cleaner replacement
+                          
                             cleaned_bip_tag = re.sub(r"[?@]", "", bip_tag)
                             updated_formula = updated_formula.replace(bip_tag, cell_ref).replace(cleaned_bip_tag, cell_ref)
                         
-                        # Now, adjust the row numbers in the updated formula
+                      
                         def replacer(match):
                             col_part = match.group(1)
                             row_part = match.group(2)
                             
-                            # Only increment the row number if the reference is relative
+                          
                             if not row_part.startswith('$'):
                                 new_row = int(row_part) + i
                                 return col_part + str(new_row)
@@ -172,18 +168,18 @@ def export_mysql_query_to_template():
                         target_cell.value = final_formula
                         print(f"Applying formula to cell {target_cell.coordinate}: {final_formula}")
                     else:
-                        # No formula, just write the data value
+                       
                         target_cell.value = value
                 else:
                     target_cell.value = value
                 
-                # Apply styles
+              
                 target_cell.font = Font(size=11)
                 target_cell.border = thin_border
                 target_cell.alignment = Alignment(horizontal='center', vertical='center')
                 ws.row_dimensions[target_row].height = 18
 
-        # Save the output file
+      
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
         wb.save(output_path)
         print(f"✅ Data written and saved to '{output_path}'")

@@ -9,18 +9,15 @@ import xml.etree.ElementTree as ET
 import re
 
 def get_mapping(xlsx_path):
-    """
-    Extracts BI Publisher defined-name mappings from the Excel template.
-    Returns a dict: {tag_name_upper: cell_reference}
-    """
+  
     xdo_to_tag_map = {}
     tag_to_cell_map = {}
 
     try:
-        # Load workbook
+      
         workbook = load_workbook(xlsx_path, data_only=True)
         
-        # Step 1: Get mapping from XDO_METADATA sheet
+      
         if "XDO_METADATA" in workbook.sheetnames:
             sheet = workbook["XDO_METADATA"]
             for row in sheet.iter_rows(min_row=1, values_only=True):
@@ -33,7 +30,7 @@ def get_mapping(xlsx_path):
         else:
             print("⚠ Warning: 'XDO_METADATA' sheet not found.")
         
-        # Step 2: Get mapping from workbook.xml (defined names)
+      
         with zipfile.ZipFile(xlsx_path, 'r') as zip_ref:
             xml_path = 'xl/workbook.xml'
             if xml_path in zip_ref.namelist():
@@ -64,9 +61,7 @@ def get_mapping(xlsx_path):
     return tag_to_cell_map
 
 def export_mysql_query_to_template():
-    """
-    Fetches data from MySQL and writes it into the Excel template based on dynamic mapping.
-    """
+   
     config = {
         'user': 'root',
         'password': '',
@@ -74,12 +69,12 @@ def export_mysql_query_to_template():
         'database': 'xmldatabase'
     }
 
-    query = "SELECT * FROM daily_channel_metrics LIMIT 30;"  # Fetch first 30 rows for demo
+    query = "SELECT * FROM daily_channel_metrics LIMIT 30;" 
 
     template_path = "./v2.xlsx"
     output_path = "./src/output/v1result.xlsx"
 
-    # Standard cell style
+   
     thin_border = Border(
         left=Side(style='thin'),
         right=Side(style='thin'),
@@ -114,7 +109,7 @@ def export_mysql_query_to_template():
         ws = wb.active
         print(f"✅ Template loaded, active sheet: {ws.title}")
 
-        # Iterate over each column from the query
+      
         for col_name in df.columns:
             mapped_col_name = col_name.upper()
             start_cell = column_mapping.get(mapped_col_name)
@@ -127,7 +122,7 @@ def export_mysql_query_to_template():
             start_row = int(''.join(filter(str.isdigit, start_cell)))
             print(f"🔹 Writing column '{col_name}' starting at {start_cell} (row {start_row}, col {start_col})")
 
-            # Fill values row by row
+         
             for i, value in enumerate(df[col_name], start=start_row):
                 cell = ws.cell(row=i, column=start_col, value=value)
                 cell.font = Font(size=11)
@@ -135,7 +130,7 @@ def export_mysql_query_to_template():
                 cell.alignment = Alignment(horizontal='center', vertical='center')
                 ws.row_dimensions[i].height = 18
 
-        # Save the output file
+     
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
         wb.save(output_path)
         print(f"✅ Data written and saved to '{output_path}'")
