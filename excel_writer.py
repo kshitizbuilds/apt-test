@@ -24,24 +24,18 @@ def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map,
     is_percent_column = {}
     for col_name in df.columns:
         mapped_col_name = col_name.upper()
-        start_cell_ref = tag_to_cell_map.get(mapped_col_name)
-        if not start_cell_ref:
+        start = tag_to_cell_map.get(mapped_col_name)
+        if not start:
             continue
+
+        # Now start contains (sheet_name, cell_ref)
+        sheet_name, start_cell_ref = start
+        ws = wb[sheet_name]
 
         start_col = column_index_from_string(''.join(filter(str.isalpha, start_cell_ref)))
         start_row = int(''.join(filter(str.isdigit, start_cell_ref)))
-        # Determine sheet for this column
-        # Find first bip_tag that matches this column's mapping
-        sheet_name = None
-        for bip_tag, (bip_sheet, bip_cell) in bip_to_cell_map.items():
-            if bip_cell == start_cell_ref:
-                sheet_name = bip_sheet
-                break
-        if sheet_name is None:
-            sheet_name = wb.active.title  # fallback
-
-        ws = wb[sheet_name]
         start_cell = ws[start_cell_ref]
+
         is_percent_column[col_name] = '%' in start_cell.number_format
 
         for i, value in enumerate(df[col_name], start=0):
@@ -68,7 +62,6 @@ def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map,
 
                 target_cell.value = re.sub(r'(\$?[A-Z]+)(\$?\d+)', replacer, updated_formula, flags=re.IGNORECASE)
             else:
-              
                 if is_percent_column.get(col_name, False):
                     try:
                         target_cell.value = float(str(value).strip().rstrip('%')) / 100

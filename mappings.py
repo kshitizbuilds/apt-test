@@ -16,6 +16,7 @@ def get_xdo_to_tag_map(workbook):
                     xdo_to_tag_map[xdo_field] = cleaned_tag
     return xdo_to_tag_map
 
+
 def get_defined_names_mapping(xlsx_path, xdo_to_tag_map):
     tag_to_cell_map = {}
     bip_to_cell_map = {}
@@ -32,20 +33,21 @@ def get_defined_names_mapping(xlsx_path, xdo_to_tag_map):
                     defined_name = name_elem.get('name')
                     defined_value = name_elem.text
                     if defined_name and defined_value:
-                        # Match sheet name + cell reference
                         match = re.search(r"'?(.*?)'?!\$([A-Z]+\$[0-9]+)", defined_value)
                         if match:
                             sheet_name = match.group(1)
                             cell_ref = match.group(2).replace("$", "")
-                            
+
+                            # Store both sheet and cell in tag_to_cell_map
                             final_tag = xdo_to_tag_map.get(defined_name, None)
                             if final_tag:
-                                tag_to_cell_map[final_tag.upper()] = cell_ref
-                            
-                            # Store sheet name + cell reference
+                                tag_to_cell_map[final_tag.upper()] = (sheet_name, cell_ref)
+
+                            # Store sheet + cell in bip_to_cell_map
                             bip_to_cell_map[defined_name] = (sheet_name, cell_ref)
                             print(defined_value)
     return tag_to_cell_map, bip_to_cell_map
+
 
 
 def get_mapping(xlsx_path):
