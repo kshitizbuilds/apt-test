@@ -1,0 +1,57 @@
+{
+  "sheet_name": "Sales Report",
+  "defaults": {
+    "column_width": 15,
+    "row_height": 18,
+    "font": { "name": "Calibri", "size": 11, "color": "000000" },
+    "alignment": { "horizontal": "center", "vertical": "center" },
+    "number_format": "western",
+    "number_format_rules": {
+      "negative_numbers": {
+        "format": "#,##0.##",
+        "color": "red",
+        "brackets": true,
+        "max_decimals": 2
+      },
+      "positive_numbers": {
+        "format": "#,##0.##",
+        "color": "black",
+        "max_decimals": 2
+      },
+      "negative_percentages": {
+        "format": "#,##0.00%",
+        "color": "red",
+        "brackets": true,
+        "max_decimals": 2
+      },
+      "positive_percentages": {
+        "format": "#,##0.00%",
+        "color": "black",
+        "max_decimals": 2
+      }
+    }
+  },
+  "columns": {
+    "A": {
+      "width": 25,
+      "font": { "bold": true, "color": "FFFFFF" },
+      "fill": { "type": "solid", "color": "4CAF50" },
+      "number_format": "western",
+      "alignment": "left"
+    },
+    "B": { "width": 25, "alignment": "right" }
+  },
+  "rows": {
+    "1": {
+      "height": 30,
+      "font": { "bold": true, "color": "FFFFFF" },
+      "fill": { "type": "solid", "color": "4CAF50" },
+      "alignment": "center"
+    }
+  },
+  "cells": {
+    "A1": { "value": "Product Name", "alignment": "left" },
+    "B1": { "value": "Revenue", "alignment": "right" },
+    "B2": { "value": 500000, "number_format": "western", "alignment": "center" }
+  }
+}
