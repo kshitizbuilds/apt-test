@@ -14,69 +14,97 @@ thin_border = Border(
 def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map, bip_to_cell_map):
     wb = load_workbook(template_path, data_only=False)
 
-    # Store formulas per sheet + cell
+    # Store formulas per sheet+cell
     cell_formulas = {}
-    for xdo_field, (sheet_name, cell_ref) in bip_to_cell_map.items():
-        ws = wb[sheet_name]
-        if ws[cell_ref].data_type == 'f':
-            cell_formulas[xdo_field] = ws[cell_ref].value
+    for xdo_field, cell_list in bip_to_cell_map.items():
+        for (sheet_name, cell_ref) in cell_list:
+            ws = wb[sheet_name]
+            if ws[cell_ref].data_type == 'f':  # formula
+                cell_formulas[(sheet_name, cell_ref)] = ws[cell_ref].value
 
+    # Track percent columns
     is_percent_column = {}
+
     for col_name in df.columns:
         mapped_col_name = col_name.upper()
-        start = tag_to_cell_map.get(mapped_col_name)
-        if not start:
+        starts = tag_to_cell_map.get(mapped_col_name)
+        if not starts:
             continue
 
-        # Now start contains (sheet_name, cell_ref)
-        sheet_name, start_cell_ref = start
-        ws = wb[sheet_name]
+        # Handle multiple sheets
+        for (sheet_name, start_cell_ref) in starts:
+            ws = wb[sheet_name]
 
-        start_col = column_index_from_string(''.join(filter(str.isalpha, start_cell_ref)))
-        start_row = int(''.join(filter(str.isdigit, start_cell_ref)))
-        start_cell = ws[start_cell_ref]
+            start_col = column_index_from_string(''.join(filter(str.isalpha, start_cell_ref)))
+            start_row = int(''.join(filter(str.isdigit, start_cell_ref)))
+            start_cell = ws[start_cell_ref]
 
-        is_percent_column[col_name] = '%' in start_cell.number_format
+            is_percent_column[col_name] = '%' in start_cell.number_format
 
-        for i, value in enumerate(df[col_name], start=0):
-            target_row = start_row + i
-            target_cell = ws.cell(row=target_row, column=start_col)
+            for i, value in enumerate(df[col_name], start=0):
+                target_row = start_row + i
+                target_cell = ws.cell(row=target_row, column=start_col)
 
-            # Handle formulas
-            original_formula = cell_formulas.get(
-                next((k for k, v in bip_to_cell_map.items() if v[1] == start_cell_ref), None)
-            )
-            if original_formula:
-                updated_formula = original_formula
-                for bip_tag, (bip_sheet, cell_ref) in bip_to_cell_map.items():
-                    cleaned_bip_tag = re.sub(r"[?@]", "", bip_tag)
-                    updated_formula = updated_formula.replace(bip_tag, cell_ref).replace(cleaned_bip_tag, cell_ref)
+                # Check if original cell had a formula
+                original_formula = cell_formulas.get((sheet_name, start_cell_ref))
+                if original_formula:
+                    updated_formula = original_formula
+                    # Replace all XDO tags with actual refs
+                    for bip_tag, ref_list in bip_to_cell_map.items():
+                        for (bip_sheet, cell_ref) in ref_list:
+                            cleaned_bip_tag = re.sub(r"[?@]", "", bip_tag)
+                            updated_formula = (
+                                updated_formula.replace(bip_tag, cell_ref)
+                                               .replace(cleaned_bip_tag, cell_ref)
+                            )
 
-                def replacer(match):
-                    col_part = match.group(1)
-                    row_part = match.group(2)
-                    if not row_part.startswith('$'):
-                        new_row = int(row_part) + i
-                        return col_part + str(new_row)
-                    return col_part + row_part
+                    # Adjust row references dynamically
+                    def replacer(match):
+                        col_part = match.group(1)
+                        row_part = match.group(2)
+                        if not row_part.startswith('$'):
+                            new_row = int(row_part) + i
+                            return col_part + str(new_row)
+                        return col_part + row_part
 
-                target_cell.value = re.sub(r'(\$?[A-Z]+)(\$?\d+)', replacer, updated_formula, flags=re.IGNORECASE)
-            else:
-                if is_percent_column.get(col_name, False):
-                    try:
-                        target_cell.value = float(str(value).strip().rstrip('%')) / 100
-                        target_cell.number_format = '0.00%'
-                    except:
-                        target_cell.value = value
+                    target_cell.value = re.sub(
+                        r'(\$?[A-Z]+)(\$?\d+)',
+                        replacer,
+                        updated_formula,
+                        flags=re.IGNORECASE
+                    )
                 else:
-                    target_cell.value = value
+                    # Write values (handle % separately)
+                    if is_percent_column.get(col_name, False):
+                        try:
+                            target_cell.value = float(str(value).strip().rstrip('%')) / 100
+                            target_cell.number_format = '0.00%'
+                        except Exception:
+                            target_cell.value = value
+                    else:
+                        target_cell.value = value
 
-            # Apply styles
-            target_cell.font = Font(size=11)
-            target_cell.border = thin_border
-            target_cell.alignment = Alignment(horizontal='center', vertical='center')
-            ws.row_dimensions[target_row].height = 18
+                # Apply styles
+                target_cell.font = Font(size=11)
+                target_cell.border = thin_border
+                target_cell.alignment = Alignment(horizontal='center', vertical='center')
+                ws.row_dimensions[target_row].height = 18
 
+    # Save file
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     wb.save(output_path)
     print(f"✅ Data written and saved to '{output_path}'")
+
+
+
+
+    # print("BIP TO CELL MAP LOG")
+    # print("BIP TO CELL MAP LOG")
+    # print(bip_to_cell_map)
+    # print("BIP TO CELL MAP LOG")
+    # print("BIP TO CELL MAP LOG")
+    # print("========================")
+    # print("tag_to_cell_map")
+    # print(tag_to_cell_map)
+    # print("tag_to_cell_map")
+    # print("tag_to_cell_map")

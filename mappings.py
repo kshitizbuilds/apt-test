@@ -16,7 +16,6 @@ def get_xdo_to_tag_map(workbook):
                     xdo_to_tag_map[xdo_field] = cleaned_tag
     return xdo_to_tag_map
 
-
 def get_defined_names_mapping(xlsx_path, xdo_to_tag_map):
     tag_to_cell_map = {}
     bip_to_cell_map = {}
@@ -32,21 +31,25 @@ def get_defined_names_mapping(xlsx_path, xdo_to_tag_map):
                 for name_elem in defined_names_root.findall('main:definedName', ns):
                     defined_name = name_elem.get('name')
                     defined_value = name_elem.text
-                    if defined_name and defined_value:
-                        match = re.search(r"'?(.*?)'?!\$([A-Z]+\$[0-9]+)", defined_value)
-                        if match:
-                            sheet_name = match.group(1)
-                            cell_ref = match.group(2).replace("$", "")
+                    if not (defined_name and defined_value):
+                        continue
 
-                            # Store both sheet and cell in tag_to_cell_map
-                            final_tag = xdo_to_tag_map.get(defined_name, None)
-                            if final_tag:
-                                tag_to_cell_map[final_tag.upper()] = (sheet_name, cell_ref)
+                    match = re.search(r"'?(.*?)'?!\$([A-Z]+\$[0-9]+)", defined_value)
+                    if not match:
+                        continue
 
-                            # Store sheet + cell in bip_to_cell_map
-                            bip_to_cell_map[defined_name] = (sheet_name, cell_ref)
-                            print(defined_value)
+                    sheet_name = match.group(1)
+                    cell_ref = match.group(2).replace("$", "")
+
+                    # handle tag mapping (may need list)
+                    final_tag = xdo_to_tag_map.get(defined_name, None)
+                    if final_tag:
+                        tag_to_cell_map.setdefault(final_tag.upper(), []).append((sheet_name, cell_ref))
+
+                    # handle bip mapping (keep per sheet)
+                    bip_to_cell_map.setdefault(defined_name, []).append((sheet_name, cell_ref))
     return tag_to_cell_map, bip_to_cell_map
+
 
 
 
