@@ -4,3 +4,9 @@ Positive numbers -> western numbering system (1,000,000). Regular, Can or cannot
 Negative Percentages -> western numbering system (1,000,000). Red colored in brackets (- sign hudaina) with % sign Decimal 2 decimals only
 Positive Percentages -> western numbering system (1,000,000). regular with % sign Decimal 2 decimals only
 Column names -> Each First character Capital and others small
+
+
+
+
+queries used for creading secondary table for sales comparison
+INSERT INTO SALES_COMPARISON ( DT_WID, SALES_BASE_NET_SLS_AMT, SALES_BASE_NET_SLS_QTY, SALES_BASE_CNT_TRX, RA_SALES_CNT_TRX, SALES_BASE_RA_SALES_CNT_DIFF, ETRX_SALES_NET_SLS_AMT, ETRX_SALES_NET_SLS_QTY, ETRX_SALES_CNT_TRX, SLSBASE_VS_ETRX_SLS_DIFF, SLSBASE_VS_ETRX_QTY_DIFF, SLSBASE_VS_ETRX_TRX_DIFF, WALKIN_SALES_NET_SLS_AMT, WALKIN_SALES_NET_SLS_QTY, WALKIN_SALES_CNT_TRX, SLSBASE_VS_WLK_SLS_DIFF, SLSBASE_VS_WLK_QTY_DIFF, SLSBASE_VS_WLK_TRX_DIFF, REPORT_DATE ) VALUES ('2025-09-01', 1000.1234, 50.0000, 120, 115, 5, 980.5678, 48.0000, 110, 19.5556, 2.0000, 10, 1020.1234, 52.0000, 125, -20.0000, -2.0000, -5, CURDATE()), ('2025-09-02', 1100.1234, 55.0000, 130, 120, 10, 1080.5678, 50.0000, 115, 19.5556, 5.0000, 15, 1120.1234, 57.0000, 135, -20.0000, -2.0000, -5, CURDATE()), ('2025-09-03', 1200.1234, 60.0000, 140, 125, 15, 1180.5678, 55.0000, 120, 19.5556, 5.0000, 20, 1220.1234, 62.0000, 145, -2[...]

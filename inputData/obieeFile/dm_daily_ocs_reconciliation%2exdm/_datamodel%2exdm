@@ -1,0 +1,285 @@
+<?xml version = '1.0' encoding = 'utf-8'?>
+<dataModel xmlns="http://xmlns.oracle.com/oxp/xmlp" version="2.0" xmlns:xdm="http://xmlns.oracle.com/oxp/xmlp" xmlns:xsd="http://wwww.w3.org/2001/XMLSchema" defaultDataSourceRef="BIP-SIM-DATASOURCE">
+   <dataProperties>
+      <property name="include_parameters" value="true"/>
+      <property name="include_null_Element" value="false"/>
+      <property name="include_rowsettag" value="false"/>
+      <property name="xml_tag_case" value="upper"/>
+      <property name="generate_output_format" value="xml"/>
+      <property name="optimize_query_executions" value="false"/>
+      <property name="enable_xml_chunks" value="true"/>
+      <property name="sql_monitor_report_generated" value="false"/>
+   </dataProperties>
+   <dataSets>
+      <dataSet name="G-1" type="complex">
+         <sql dataSourceRef="RA_FE_DATA_MART_MEDIUM">
+            <![CDATA[WITH BLOCK1 AS(
+	SELECT /*+ PARALLEL (4) */ DISTINCT TRUNC(TRAN_DATE) TRAN_DATE,SALES_CHANNEL,COUNT(DISTINCT TRAN_SEQ_NO) CNT_TRX 
+	FROM MPROJECT.MAKRO_E_RMS_RA_SALES_HIST
+	WHERE (1=1)
+	AND STATUS ='SUCCESS'
+	AND SALES_CHANNEL != 'RMS_TNDR_SUBSCRIPTION_OFFLINE_DELIVERY'
+	AND TRUNC(TRAN_DATE) IN (
+		SELECT /*+ PARALLEL (4) */ DISTINCT TO_DATE(SUBSTR(DT_WID,2,8),'YYYYMMDD') DT_WID FROM RA_DATA_MART.M_E_RMS_RA_SALES_ALL_DATA_V)
+	GROUP BY TRUNC(TRAN_DATE),SALES_CHANNEL
+	ORDER BY 1,2
+), BLOCK2 AS (
+	SELECT /*+ PARALLEL (4) */ DISTINCT TO_DATE(SUBSTR(DT_WID,2,8),'YYYYMMDD') TRAN_DATE,SALES_CHANNEL,COUNT(DISTINCT SLS_TRX_ID) CNT_TRX FROM RA_DATA_MART.M_E_RMS_RA_SALES
+	WHERE DT_WID IN (SELECT TO_CHAR(DT_WID) DT_WID
+	FROM (		
+		SELECT /*+ PARALLEL (4) */ DISTINCT TO_CHAR(DT_WID) DT_WID  FROM RA_DATA_MART.M_E_RMS_RA_SALES_ALL_DATA_V
+		))
+	AND SALES_CHANNEL NOT IN ('NON_OCS','RA_TNDR_SUBSCRIPTION_OFFLINE_DELIVERY')
+	GROUP BY TO_DATE(SUBSTR(DT_WID,2,8),'YYYYMMDD'),SALES_CHANNEL
+	ORDER BY 1,2
+)
+
+SELECT 
+to_Char(sysdate,'YYYY-MM-DD') Report_Date,
+NVL(B1.TRAN_DATE,B2.TRAN_DATE) TRAN_DATE,
+NVL(B1.SALES_CHANNEL,B2.SALES_CHANNEL) SALES_CHANNEL,
+B1.CNT_TRX Sales_HIST_CNT_TRX,
+B2.CNT_TRX Sales_CNT_TRX,
+NVL(B1.CNT_TRX - B2.CNT_TRX,0) DIFF_CNT_TRX
+
+FROM BLOCK1 B1
+FULL OUTER  JOIN BLOCK2 B2
+ON B1.TRAN_DATE = B2.TRAN_DATE
+AND B1.SALES_CHANNEL = B2.SALES_CHANNEL
+order by NVL(B1.TRAN_DATE,B2.TRAN_DATE),NVL(B1.SALES_CHANNEL,B2.SALES_CHANNEL)]]>
+         </sql>
+      </dataSet>
+      <dataSet name="G-2" type="complex">
+         <sql dataSourceRef="RA_FE_DATA_MART_MEDIUM">
+            <![CDATA[WITH SALES_BASE AS (
+SELECT DT_WID
+	,ROUND(SUM(SLS_AMT_LCL - RET_AMT_LCL - SLS_TAX_AMT_LCL + RET_TAX_AMT_LCL), 4) NET_SLS_AMT
+	,ROUND(SUM(SLS_QTY - RET_QTY), 4) NET_SLS_QTY
+    ,COUNT(dISTINCT SLS_TRX_ID) CNT_tRX
+FROM RA_DATA_MART.W_RTL_SLS_TRX_IT_LC_DY_F  SLS
+WHERE DT_WID IN (SELECT TO_CHAR(DT_WID) DT_WID
+FROM (
+	SELECT /*+ PARALLEL (4) */ DISTINCT '1' || TO_CHAR(TO_DATE(TRUNC(TRAN_DATE), 'DD-MON-YY'), 'YYYYMMDD') || '000' DT_WID
+	FROM RA_BATCH_USR.MAKRO_E_RMS_RA_SALES_TMP
+	UNION
+	SELECT /*+ PARALLEL (4) */ DISTINCT '1' || TO_CHAR(TO_DATE(TRUNC(INVOICE_DATE), 'DD-MON-YY'), 'YYYYMMDD') || '000' DT_WID
+	FROM RA_BATCH_USR.MAKRO_M_MOBILE_PAY_DATA_TMP
+	UNION
+	SELECT /*+ PARALLEL (4) */ DISTINCT '1' || TO_CHAR(TO_DATE(TRUNC(TRAN_DATE), 'DD-MON-YY'), 'YYYYMMDD') || '000' DT_WID
+	FROM RA_BATCH_USR.MAKRO_RA_SUBSCRIPTION_DATA_TMP
+	union
+		SELECT /*+ PARALLEL (4) */ DISTINCT TO_CHAR(DT_WID) DT_WID  FROM RA_DATA_MART.M_E_RMS_RA_SALES_ALL_DATA_V
+	))
+GROUP BY DT_WID
+order by 1
+)
+
+
+
+,RA_SALES AS (
+SELECT /*+ PARALLEL (4) */ DISTINCT DT_WID,COUNT(DISTINCT SLS_TRX_ID) CNT_TRX FROM RA_DATA_MART.M_E_RMS_RA_SALES
+WHERE DT_WID IN (SELECT TO_CHAR(DT_WID) DT_WID
+FROM (
+	SELECT /*+ PARALLEL (4) */ DISTINCT '1' || TO_CHAR(TO_DATE(TRUNC(TRAN_DATE), 'DD-MON-YY'), 'YYYYMMDD') || '000' DT_WID
+	FROM RA_BATCH_USR.MAKRO_E_RMS_RA_SALES_TMP
+	UNION
+	SELECT /*+ PARALLEL (4) */ DISTINCT '1' || TO_CHAR(TO_DATE(TRUNC(INVOICE_DATE), 'DD-MON-YY'), 'YYYYMMDD') || '000' DT_WID
+	FROM RA_BATCH_USR.MAKRO_M_MOBILE_PAY_DATA_TMP
+	UNION
+	SELECT /*+ PARALLEL (4) */ DISTINCT '1' || TO_CHAR(TO_DATE(TRUNC(TRAN_DATE), 'DD-MON-YY'), 'YYYYMMDD') || '000' DT_WID
+	FROM RA_BATCH_USR.MAKRO_RA_SUBSCRIPTION_DATA_TMP
+	UNION
+	SELECT /*+ PARALLEL (4) */ DISTINCT TO_CHAR(DT_WID) DT_WID  FROM RA_DATA_MART.M_E_RMS_RA_SALES_ALL_DATA_V
+	))
+GROUP BY DT_WID
+ORDER BY 1,2
+)
+
+
+
+,ETRX_SALES AS (
+SELECT /*+ PARALLEL (4) */ DISTINCT DT_WID
+    ,ROUND(SUM(SLS_AMT_LCL - RET_AMT_LCL - SLS_TAX_AMT_LCL + RET_TAX_AMT_LCL), 4) NET_SLS_AMT
+	,ROUND(SUM(SLS_QTY - RET_QTY), 4) NET_SLS_QTY
+    ,COUNT(dISTINCT SLS_TRX_ID) CNT_tRX
+    FROM RA_DATA_MART.M_RTL_SLS_ETRX_IT_LC_DY_F
+WHERE DT_WID IN (SELECT TO_CHAR(DT_WID) DT_WID
+FROM (
+		SELECT /*+ PARALLEL (4) */ DISTINCT TO_CHAR(DT_WID) DT_WID  FROM RA_DATA_MART.M_E_RMS_RA_SALES_ALL_DATA_V
+	))
+GROUP BY DT_WID
+ORDER BY 1,2)
+
+
+
+,WALKIN_SALES AS 
+(
+SELECT /*+ PARALLEL (4) */ DISTINCT DT_WID
+    ,ROUND(SUM(SLS_AMT_LCL - RET_AMT_LCL - SLS_TAX_AMT_LCL + RET_TAX_AMT_LCL), 4) NET_SLS_AMT
+	,ROUND(SUM(SLS_QTY - RET_QTY), 4) NET_SLS_QTY
+    ,COUNT(dISTINCT SLS_TRX_ID) CNT_tRX
+    FROM RA_DATA_MART.M_RTL_WALKIN_TRX_IT_LC_DY_F
+WHERE DT_WID IN (SELECT TO_CHAR(DT_WID) DT_WID
+FROM (
+			SELECT /*+ PARALLEL (4) */ DISTINCT TO_CHAR(DT_WID) DT_WID  FROM RA_DATA_MART.M_E_RMS_RA_SALES_ALL_DATA_V
+	))
+GROUP BY DT_WID
+ORDER BY 1,2
+)
+
+Select 
+to_date(SUBSTR(SALES_BASE.DT_WID,2,8),'YYYY-MM-DD') DT_WID
+,SALES_BASE.NET_SLS_AMT sales_base_net_sls_amt
+,SALES_BASE.NET_SLS_QTY sales_base_net_sls_qty
+,SALES_BASE.CNT_tRX sales_base_cnt_trx
+,RA_SALES.CNT_TRX Ra_sales_cnt_trx
+,NVL(SALES_BASE.CNT_tRX-RA_SALES.CNT_TRX,0) Sales_Base_RA_Sales_CNT_Diff
+,ETRX_SALES.NET_SLS_AMT ETRX_SALES_net_sls_amt
+,ETRX_SALES.NET_SLS_QTY ETRX_SALES_net_sls_qty
+,ETRX_SALES.CNT_tRX ETRX_SALES_cnt_trx
+,NVL(SALES_BASE.NET_SLS_AMT - ETRX_SALES.NET_SLS_AMT,0) SLSBASE_VS_ETRX_SLS_DIFF
+,NVL(SALES_BASE.NET_SLS_QTY - ETRX_SALES.NET_SLS_QTY,0) SLSBASE_VS_ETRX_QTY_DIFF
+,NVL(SALES_BASE.CNT_tRX - ETRX_SALES.CNT_tRX,0) SLSBASE_VS_ETRX_TRX_DIFF
+,WALKIN_SALES.NET_SLS_AMT WALKIN_SALES_net_sls_amt
+,WALKIN_SALES.NET_SLS_QTY WALKIN_SALES_net_sls_qty
+,WALKIN_SALES.CNT_tRX WALKIN_SALES_cnt_trx
+,NVL(SALES_BASE.NET_SLS_AMT - WALKIN_SALES.NET_SLS_AMT,0) SLSBASE_VS_WLK_SLS_DIFF
+,NVL(SALES_BASE.NET_SLS_QTY - WALKIN_SALES.NET_SLS_QTY,0) SLSBASE_VS_WLK_QTY_DIFF
+,NVL(SALES_BASE.CNT_tRX - WALKIN_SALES.CNT_tRX,0) SLSBASE_VS_WLK_TRX_DIFF
+,to_Char(sysdate,'YYYY-MM-DD') Report_Date
+
+ FROM  
+SALES_BASE 
+LEFT JOIN RA_SALES 
+ON SALES_BASE.DT_WID = RA_SALES.DT_WID
+LEFT JOIN ETRX_SALES 
+ON SALES_BASE.DT_WID = ETRX_SALES.DT_WID
+LEFT JOIN WALKIN_SALES 
+ON SALES_BASE.DT_WID = WALKIN_SALES.DT_WID
+order by 1]]>
+         </sql>
+      </dataSet>
+      <dataSet name="G-3" type="complex">
+         <sql dataSourceRef="RA_FE_DATA_MART_MEDIUM">
+            <![CDATA[WITH RA_SALES AS (
+SELECT /*+ PARALLEL (4) */ DISTINCT DT_WID,SALES_CHANNEL,COUNT(DISTINCT SLS_TRX_ID) CNT_TRX FROM RA_DATA_MART.M_E_RMS_RA_SALES
+WHERE DT_WID IN (SELECT TO_CHAR(DT_WID) DT_WID
+FROM (
+	SELECT /*+ PARALLEL (4) */ DISTINCT TO_CHAR(DT_WID) DT_WID  FROM RA_DATA_MART.M_E_RMS_RA_SALES_ALL_DATA_V
+	))
+GROUP BY DT_WID,SALES_CHANNEL
+ORDER BY 1,2
+)
+
+
+
+,ETRX_SALES AS (
+SELECT /*+ PARALLEL (4) */ DISTINCT DT_WID,SALES_CHANNEL
+    ,COUNT(dISTINCT SLS_TRX_ID) CNT_TRX
+    FROM RA_DATA_MART.M_RTL_SLS_ETRX_IT_LC_DY_F
+WHERE DT_WID IN (SELECT TO_CHAR(DT_WID) DT_WID
+FROM (
+		SELECT /*+ PARALLEL (4) */ DISTINCT TO_CHAR(DT_WID) DT_WID  FROM RA_DATA_MART.M_E_RMS_RA_SALES_ALL_DATA_V
+	))
+GROUP BY DT_WID,SALES_CHANNEL
+ORDER BY 1,2
+)
+
+
+
+,WALKIN_SALES AS 
+(
+SELECT /*+ PARALLEL (4) */ DISTINCT DT_WID,SALES_CHANNEL
+    ,COUNT(dISTINCT SLS_TRX_ID) CNT_TRX
+    FROM RA_DATA_MART.M_RTL_WALKIN_TRX_IT_LC_DY_F
+WHERE DT_WID IN (SELECT TO_CHAR(DT_WID) DT_WID
+FROM (
+		SELECT /*+ PARALLEL (4) */ DISTINCT TO_CHAR(DT_WID) DT_WID  FROM RA_DATA_MART.M_E_RMS_RA_SALES_ALL_DATA_V
+	))
+GROUP BY DT_WID,SALES_CHANNEL
+ORDER BY 1,2
+)
+
+select 
+to_date(SUBSTR(RA_SALES.DT_WID ,2,8),'YYYY-MM-DD') DT_WID,
+RA_SALES.SALES_CHANNEL,
+RA_SALES.CNT_TRX RA_SALES_TRX,
+ETRX_SALES.CNT_TRX ETRX_SALES_TRX ,
+NVL(RA_SALES.CNT_TRX-ETRX_SALES.CNT_TRX,0) RA_SALES_ETRX_DIFF_TRX,
+WALKIN_SALES.CNT_TRX WALKIN_SALES_TRX,
+NVL(RA_SALES.CNT_TRX-WALKIN_SALES.CNT_TRX,0) RA_SALES_WALKIN_DIFF_TRX,
+to_Char(sysdate,'YYYY-MM-DD') Report_Date
+
+ from 
+RA_SALES 
+left join  ETRX_SALES 
+on RA_SALES.DT_WID = ETRX_SALES.DT_WID and RA_SALES.SALES_CHANNEL = ETRX_SALES.SALES_CHANNEL
+left join WALKIN_SALES
+on RA_SALES.DT_WID = WALKIN_SALES.DT_WID and RA_SALES.SALES_CHANNEL = WALKIN_SALES.SALES_CHANNEL
+order by 1,2]]>
+         </sql>
+      </dataSet>
+   </dataSets>
+   <output rootName="DATA_DS" uniqueRowName="false">
+      <nodeList name="data-structure">
+         <dataStructure tagName="DATA_DS">
+            <group name="G_1" label="G_1" source="G-1">
+               <element name="REPORT_DATE" value="REPORT_DATE" label="REPORT_DATE" dataType="xsd:string" breakOrder="" fieldOrder="1"/>
+               <element name="TRAN_DATE" value="TRAN_DATE" label="TRAN_DATE" dataType="xsd:date" breakOrder="None" fieldOrder="2" formatMask="YYYY-MM-DD"/>
+               <element name="SALES_CHANNEL" value="SALES_CHANNEL" label="SALES_CHANNEL" dataType="xsd:string" breakOrder="" fieldOrder="3"/>
+               <element name="SALES_HIST_CNT_TRX" value="SALES_HIST_CNT_TRX" label="SALES_HIST_CNT_TRX" dataType="xsd:integer" breakOrder="" fieldOrder="4"/>
+               <element name="SALES_CNT_TRX" value="SALES_CNT_TRX" label="SALES_CNT_TRX" dataType="xsd:integer" breakOrder="" fieldOrder="5"/>
+               <element name="DIFF_CNT_TRX" value="DIFF_CNT_TRX" label="DIFF_CNT_TRX" dataType="xsd:double" breakOrder="" fieldOrder="6"/>
+            </group>
+            <group name="G_2" label="G_2" source="G-2">
+               <element name="DT_WID" value="DT_WID" label="DT_WID" dataType="xsd:date" breakOrder="None" fieldOrder="1" formatMask="YYYY-MM-DD"/>
+               <element name="SALES_BASE_NET_SLS_AMT" value="SALES_BASE_NET_SLS_AMT" label="SALES_BASE_NET_SLS_AMT" dataType="xsd:integer" breakOrder="" fieldOrder="2"/>
+               <element name="SALES_BASE_NET_SLS_QTY" value="SALES_BASE_NET_SLS_QTY" label="SALES_BASE_NET_SLS_QTY" dataType="xsd:integer" breakOrder="" fieldOrder="3"/>
+               <element name="SALES_BASE_CNT_TRX" value="SALES_BASE_CNT_TRX" label="SALES_BASE_CNT_TRX" dataType="xsd:integer" breakOrder="" fieldOrder="4"/>
+               <element name="RA_SALES_CNT_TRX" value="RA_SALES_CNT_TRX" label="RA_SALES_CNT_TRX" dataType="xsd:integer" breakOrder="" fieldOrder="5"/>
+               <element name="SALES_BASE_RA_SALES_CNT_DIFF" value="SALES_BASE_RA_SALES_CNT_DIFF" label="SALES_BASE_RA_SALES_CNT_DIFF" dataType="xsd:double" breakOrder="" fieldOrder="6"/>
+               <element name="ETRX_SALES_NET_SLS_AMT" value="ETRX_SALES_NET_SLS_AMT" label="ETRX_SALES_NET_SLS_AMT" dataType="xsd:integer" breakOrder="" fieldOrder="7"/>
+               <element name="ETRX_SALES_NET_SLS_QTY" value="ETRX_SALES_NET_SLS_QTY" label="ETRX_SALES_NET_SLS_QTY" dataType="xsd:integer" breakOrder="" fieldOrder="8"/>
+               <element name="ETRX_SALES_CNT_TRX" value="ETRX_SALES_CNT_TRX" label="ETRX_SALES_CNT_TRX" dataType="xsd:integer" breakOrder="" fieldOrder="9"/>
+               <element name="SLSBASE_VS_ETRX_SLS_DIFF" value="SLSBASE_VS_ETRX_SLS_DIFF" label="SLSBASE_VS_ETRX_SLS_DIFF" dataType="xsd:double" breakOrder="" fieldOrder="10"/>
+               <element name="SLSBASE_VS_ETRX_QTY_DIFF" value="SLSBASE_VS_ETRX_QTY_DIFF" label="SLSBASE_VS_ETRX_QTY_DIFF" dataType="xsd:double" breakOrder="" fieldOrder="11"/>
+               <element name="SLSBASE_VS_ETRX_TRX_DIFF" value="SLSBASE_VS_ETRX_TRX_DIFF" label="SLSBASE_VS_ETRX_TRX_DIFF" dataType="xsd:double" breakOrder="" fieldOrder="12"/>
+               <element name="WALKIN_SALES_NET_SLS_AMT" value="WALKIN_SALES_NET_SLS_AMT" label="WALKIN_SALES_NET_SLS_AMT" dataType="xsd:integer" breakOrder="" fieldOrder="13"/>
+               <element name="WALKIN_SALES_NET_SLS_QTY" value="WALKIN_SALES_NET_SLS_QTY" label="WALKIN_SALES_NET_SLS_QTY" dataType="xsd:integer" breakOrder="" fieldOrder="14"/>
+               <element name="WALKIN_SALES_CNT_TRX" value="WALKIN_SALES_CNT_TRX" label="WALKIN_SALES_CNT_TRX" dataType="xsd:integer" breakOrder="" fieldOrder="15"/>
+               <element name="SLSBASE_VS_WLK_SLS_DIFF" value="SLSBASE_VS_WLK_SLS_DIFF" label="SLSBASE_VS_WLK_SLS_DIFF" dataType="xsd:double" breakOrder="" fieldOrder="16"/>
+               <element name="SLSBASE_VS_WLK_QTY_DIFF" value="SLSBASE_VS_WLK_QTY_DIFF" label="SLSBASE_VS_WLK_QTY_DIFF" dataType="xsd:double" breakOrder="" fieldOrder="17"/>
+               <element name="SLSBASE_VS_WLK_TRX_DIFF" value="SLSBASE_VS_WLK_TRX_DIFF" label="SLSBASE_VS_WLK_TRX_DIFF" dataType="xsd:double" breakOrder="" fieldOrder="18"/>
+               <element name="REPORT_DATE" value="REPORT_DATE" label="REPORT_DATE" dataType="xsd:string" breakOrder="" fieldOrder="19"/>
+            </group>
+            <group name="G_3" label="G_3" source="G-3">
+               <element name="DT_WID" value="DT_WID" label="DT_WID" dataType="xsd:date" breakOrder="None" fieldOrder="1" formatMask="YYYY-MM-DD"/>
+               <element name="SALES_CHANNEL" value="SALES_CHANNEL" label="SALES_CHANNEL" dataType="xsd:string" breakOrder="" fieldOrder="2"/>
+               <element name="RA_SALES_TRX" value="RA_SALES_TRX" label="RA_SALES_TRX" dataType="xsd:integer" breakOrder="" fieldOrder="3"/>
+               <element name="ETRX_SALES_TRX" value="ETRX_SALES_TRX" label="ETRX_SALES_TRX" dataType="xsd:integer" breakOrder="" fieldOrder="4"/>
+               <element name="RA_SALES_ETRX_DIFF_TRX" value="RA_SALES_ETRX_DIFF_TRX" label="RA_SALES_ETRX_DIFF_TRX" dataType="xsd:double" breakOrder="" fieldOrder="5"/>
+               <element name="WALKIN_SALES_TRX" value="WALKIN_SALES_TRX" label="WALKIN_SALES_TRX" dataType="xsd:integer" breakOrder="" fieldOrder="6"/>
+               <element name="RA_SALES_WALKIN_DIFF_TRX" value="RA_SALES_WALKIN_DIFF_TRX" label="RA_SALES_WALKIN_DIFF_TRX" dataType="xsd:double" breakOrder="" fieldOrder="7"/>
+               <element name="REPORT_DATE" value="REPORT_DATE" label="REPORT_DATE" dataType="xsd:string" breakOrder="" fieldOrder="8"/>
+            </group>
+         </dataStructure>
+      </nodeList>
+   </output>
+   <eventTriggers/>
+   <lexicals/>
+   <parameters/>
+   <valueSets/>
+   <bursting/>
+   <validations>
+      <validation>N</validation>
+   </validations>
+   <display>
+      <layouts>
+         <layout name="G-1" left="281px" top="344px"/>
+         <layout name="G-2" left="561px" top="344px"/>
+         <layout name="G-3" left="872px" top="414px"/>
+         <layout name="DATA_DS" left="0px" top="35px"/>
+      </layouts>
+      <groupLinks/>
+   </display>
+</dataModel>

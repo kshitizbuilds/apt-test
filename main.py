@@ -3,7 +3,7 @@ from mappings import get_mapping
 from database import fetch_query
 from excel_writer import write_dataframe_to_template
 
-QUERY = "SELECT * FROM daily_channel_metrics LIMIT 30;"
+QUERY = "SELECT * FROM sales_reconciliation_data LIMIT 1;"
 
 if __name__ == "__main__":
     df = fetch_query(QUERY, DB_CONFIG)
