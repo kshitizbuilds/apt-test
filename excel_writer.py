@@ -1,6 +1,111 @@
+
+
+from datetime import datetime
+
+
+timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")  
+
+configList = {
+    "output_filename": "formatted-excel-"+timestamp+".xlsx",
+    "sheets": {
+        "SheetA": {
+            "defaults": {
+                "column_width": 15,
+                "row_height": 158,
+                "font": {"name": "Calibri", "size": 11, "color": "000000"},
+                "alignment": {"horizontal": "left", "vertical": "center"},
+                "number_format": "western",
+                "apply_to_rows": 200,
+                "apply_to_cols": 10
+            },
+            "columns": {
+                "A": {"width": 65, "font": {"bold": True, "color": "FFFFFF"},
+                      "fill": {"type": "solid", "color": "4CAF50"},
+                      "alignment": "left"},
+                "B": {"width": 95, "alignment": "right"}
+            },
+            "rows": {
+                "1": {"height": 340, "font": {"bold": True, "color": "FFFFFF"},
+                      "fill": {"type": "solid", "color": "4CAF50"},
+                      "alignment": "left"}
+            },
+            "cells": {
+                "A1": {"value": "Product Name", "alignment": "left"},
+                "B1": {"value": "Revenue", "alignment": "right"},
+            }
+        },
+
+        "SheetB": {
+            "defaults": {
+                "column_width": 15,
+                "row_height": 18,
+                "font": {"name": "Calibri", "size": 11, "color": "000000"},
+                "alignment": {"horizontal": "left", "vertical": "center"},
+                "number_format": "western",
+                "apply_to_rows": 50,
+                "apply_to_cols": 10
+            },
+            "columns": {
+                "A": {"width": 65, "font": {"bold": True, "color": "FFFFFF"},
+                      "fill": {"type": "solid", "color": "4CAF50"},
+                      "alignment": "left"},
+                "B": {"width": 95, "alignment": "right"}
+            },
+            "rows": {
+                "1": {"height": 34, "font": {"bold": True, "color": "FFFFFF"},
+                      "fill": {"type": "solid", "color": "4CAF50"},
+                      "alignment": "left"}
+            },
+            "cells": {
+                "A1": {"value": "Product Name", "alignment": "left"},
+                "B1": {"value": "Revenue", "alignment": "right"},
+            }
+        },
+
+        # === a full test sheet that covers many cases (merged cells, formulas, numbers, overrides) ===
+        "testtt i should be empty": {
+            "defaults": {
+                "column_width": 12,
+                "row_height": 24,
+                "font": {"name": "Arial", "size": 10, "color": "000000"},
+                "alignment": {"horizontal": "center", "vertical": "center", "wrap_text": False},
+                "number_format": None,
+                "apply_to_rows": 40,
+                "apply_to_cols": 12
+            },
+            "columns": {
+                "A": {"width": 18, "font": {"bold": True, "size": 14}, "fill": {"color": "DDDDDD"}},
+                "B": {"width": 14, "number_format": "western"},
+                "C": {"width": 22, "font": {"bold": True}},
+                "D": {"width": 18}
+            },
+            "rows": {
+                "1": {"height": 36, "font": {"bold": True, "size": 16, "color": "FFFFFF"}, "fill": {"color": "4CAF50"}, "alignment": "left"},
+                "3": {"height": 28, "fill": {"color": "FFFF99"}, "font": {"italic": True}}
+            },
+            "cells": {
+                "A1": {"value": "Big Title (merged)", "alignment": "left", "font": {"size": 18, "bold": True}, "merge": "A1:C1"},
+                "A2": {"value": "Row header", "font": {"bold": True}},
+                "B2": {"value": 1234567.89, "number_format": "western"},
+                "B3": {"value": 2000},
+                "B4": {"value": 3000},
+                "C3": {"formula": "SUM(B3:B4)", "alignment": "right"},
+                "D5": {"value": "wrapped text example that should wrap", "alignment": {"horizontal": "left", "vertical": "top", "wrap_text": True}, "font": {"size": 10}},
+                # an explicit merge range example (alternate to specifying "merge" on the top-left)
+                "E2": {"value": "merged2", "merge": "E2:G2", "font": {"bold": True}}
+            }
+        }
+    }
+}
+
+
+
 from openpyxl import load_workbook
 from openpyxl.utils import column_index_from_string
 from openpyxl.styles import Font, Border, Side, Alignment
+
+from formatter import format_excel
+
 import os
 import re
 
@@ -93,8 +198,9 @@ def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map,
     # Save file
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     wb.save(output_path)
-    print(f"✅ Data written and saved to '{output_path}'")
 
+    print(f"✅ Data written and saved to '{output_path}'")
+    format_excel(output_path,configList)
 
 
 
