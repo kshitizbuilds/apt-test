@@ -146,6 +146,19 @@ def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map,
 
             is_percent_column[col_name] = '%' in start_cell.number_format
 
+
+    # print("BIP TO CELL MAP LOG")
+    # print("BIP TO CELL MAP LOG")
+    # print(bip_to_cell_map)
+    # print("BIP TO CELL MAP LOG")
+    # print("BIP TO CELL MAP LOG")
+    # print("========================")
+    # print("tag_to_cell_map")
+    # print(tag_to_cell_map)
+    # print("tag_to_cell_map")
+    # print("tag_to_cell_map")
+
+
             for i, value in enumerate(df[col_name], start=0):
                 target_row = start_row + i
                 target_cell = ws.cell(row=target_row, column=start_col)
@@ -203,14 +216,3 @@ def write_dataframe_to_template(df, template_path, output_path, tag_to_cell_map,
     format_excel(output_path,configList)
 
 
-
-    # print("BIP TO CELL MAP LOG")
-    # print("BIP TO CELL MAP LOG")
-    # print(bip_to_cell_map)
-    # print("BIP TO CELL MAP LOG")
-    # print("BIP TO CELL MAP LOG")
-    # print("========================")
-    # print("tag_to_cell_map")
-    # print(tag_to_cell_map)
-    # print("tag_to_cell_map")
-    # print("tag_to_cell_map")
